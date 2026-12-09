@@ -1,0 +1,170 @@
+
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import { useDispatch, useSelector } from 'react-redux';
+import { AppDispatch, RootState } from '../../redux/store';
+import { fetchPetsThunk } from '../../redux/slices/pet.slice';
+import catalogService from '../../services/catalog.service';
+import type { CatalogService } from '../../types/catalog.type';
+import type { Pet } from '../../types/pet.type';
+import { styles } from './HomeStyle';
+import {
+  formatServicePrice,
+  getPetImageSource,
+  getServiceIconName,
+  getServiceLabel,
+} from './HomeUtils';
+
+export default function Home() {
+  const dispatch = useDispatch<AppDispatch>();
+  const navigation = useNavigation<any>();
+  const pets = useSelector((state: RootState) => state.pet.pets);
+  const petLoading = useSelector((state: RootState) => state.pet.loading);
+  const petError = useSelector((state: RootState) => state.pet.error);
+  const [services, setServices] = useState<CatalogService[]>([]);
+  const [servicesLoading, setServicesLoading] = useState(false);
+  const [servicesError, setServicesError] = useState<string | null>(null);
+
+  const loadServices = useCallback(async () => {
+    try {
+      setServicesLoading(true);
+      setServicesError(null);
+      const result = await catalogService.getServices();
+      setServices(result.filter((service) => service.is_active));
+    } catch (error: any) {
+      setServicesError(error.response?.data?.message || 'Get services failed');
+    } finally {
+      setServicesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    dispatch(fetchPetsThunk());
+    loadServices();
+  }, [dispatch, loadServices]);
+
+  const renderServiceCard = (item: CatalogService) => (
+    <TouchableOpacity
+      key={item.service_id}
+      style={styles.serviceCard}
+      activeOpacity={0.85}
+      onPress={() => navigation.navigate('ServiceDetail', { serviceId: item.service_id, service: item })}
+    >
+      <View style={styles.serviceIconWrap}>
+        <MaterialCommunityIcons name={getServiceIconName(item) as any} size={22} color="#835300" />
+      </View>
+      <View style={styles.serviceCardBody}>
+        <Text style={styles.serviceName}>{item.name}</Text>
+        <Text style={styles.serviceDescription} numberOfLines={2}>{getServiceLabel(item)}</Text>
+        <View style={styles.serviceMetaRow}>
+          <Text style={styles.servicePrice}>{formatServicePrice(item.price)}</Text>
+          <Text style={styles.serviceDuration}>{item.is_active ? 'Available' : 'Inactive'}</Text>
+        </View>
+      </View>
+      <MaterialCommunityIcons name="chevron-right" size={24} color="#7D4600" />
+    </TouchableOpacity>
+  );
+
+  const showPetsLoading = petLoading && pets.length === 0;
+  const showServicesLoading = servicesLoading && services.length === 0;
+  const previewServices = services.slice(0, 3);
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+      >
+
+        <View style={styles.pageLabelRow}>
+          <Text style={styles.pageLabelText}>Home</Text>
+        </View>
+
+        {(petError || servicesError) && (
+          <View style={styles.stateCard}>
+            <Text style={styles.stateText}>{petError || servicesError}</Text>
+          </View>
+        )}
+
+        {(showPetsLoading || showServicesLoading) && (
+          <View style={styles.stateCard}>
+            <ActivityIndicator size="small" color="#465F4D" />
+            <Text style={[styles.stateText, { marginTop: 10 }]}>Loading home data...</Text>
+          </View>
+        )}
+
+        {/* Khu vực My Pets */}
+        <View style={styles.petsHeader}>
+          <Text style={styles.petsTitle}>My Pets</Text>
+          
+        </View>
+
+        <ScrollView 
+          horizontal 
+          showsHorizontalScrollIndicator={false} 
+          style={styles.petsList}
+        >
+          {pets.length > 0 ? pets.map((pet: Pet) => {
+            const petImageSource = getPetImageSource(pet);
+
+            return (
+            <TouchableOpacity
+              key={pet.pet_id}
+              style={styles.petCard}
+              activeOpacity={0.85}
+              onPress={() => navigation.navigate('PetDetail', { pet })}
+            >
+              {petImageSource ? (
+                <Image source={petImageSource} style={styles.petImage} />
+              ) : (
+                <View style={styles.petAvatarFallback}>
+                  <MaterialCommunityIcons name="paw" size={32} color="#835300" />
+                </View>
+              )}
+              <Text style={styles.petName}>{pet.name}</Text>
+            </TouchableOpacity>
+            );
+          }) : !showPetsLoading && (
+            <View style={styles.stateCard}>
+              <Text style={styles.stateText}>No pets available right now.</Text>
+            </View>
+          )}
+        </ScrollView>
+
+        {/* Khu vực Services */}
+        <View style={styles.servicesHeader}>
+          <Text style={styles.servicesTitle}>Services</Text>
+          <TouchableOpacity activeOpacity={0.7} onPress={() => navigation.navigate('ServiceList')}>
+            <Text style={styles.seeAllText}>see all</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.servicesFrame}>
+          {previewServices.length > 0 ? (
+            <View style={styles.servicesList}>
+              {previewServices.map(renderServiceCard)}
+            </View>
+          ) : (
+            !showServicesLoading && (
+              <View style={styles.stateCard}>
+                <Text style={styles.stateText}>No active services available right now.</Text>
+              </View>
+            )
+          )}
+        </View>
+
+      </ScrollView>
+    </SafeAreaView>
+  );
+}

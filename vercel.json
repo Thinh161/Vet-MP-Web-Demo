@@ -1,0 +1,10 @@
+{
+  "buildCommand": "EXPO_PUBLIC_USE_MOCK_API=${EXPO_PUBLIC_USE_MOCK_API:-true} npm run build:web",
+  "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
